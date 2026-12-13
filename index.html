@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A Little World of Feelings</title>
+<meta name="claude:search" content="An interactive walk through a mountain lake landscape that ends in a gentle confession. Tap flowers, the boat and birds to find hidden notes. Natural sunset scenery, made for phones.">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#27343a;font:1.45rem/1.3 Caveat,"Segoe Print",cursive;color:#35291f}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:manipulation}
+#card,#note{position:fixed;left:14px;right:14px;margin:auto;max-width:440px;background:#fbf4e6f2;border-radius:6px;box-shadow:0 8px 28px #0005;text-align:center}
+#card{bottom:calc(env(safe-area-inset-bottom,0px) + 14px);padding:14px 18px;max-height:46%;overflow:auto;transition:opacity .7s,transform .7s}
+#card.hide{opacity:0;transform:translateY(16px)}
+#card p{margin:0 0 8px}
+#card small{display:block;font-size:1.05rem;opacity:.75}
+#note{top:calc(env(safe-area-inset-top,0px) + 66px);padding:12px 18px;transition:opacity .5s;pointer-events:none;opacity:0;max-width:340px}
+button{font:inherit;min-height:44px;border:1px solid #6b4a32;border-radius:4px;background:#6b4a32;color:#fff8ea;padding:4px 18px;margin:3px;cursor:pointer}
+button.alt{background:transparent;color:#35291f}
+#snd{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);font-size:1.1rem;background:#fbf4e6dd;color:#35291f}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A mountain lake at sunset. Flowers, a boat and birds can be tapped."></canvas>
+<button id="snd" aria-pressed="false">Sound: off</button>
+<div id="note" role="status"></div>
+<div id="card" aria-live="polite"></div>
+<script>
+const c=document.getElementById('c'),g=c.getContext('2d'),card=document.getElementById('card'),noteEl=document.getElementById('note');
+let W,H,t=0;
+function size(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+// sky top, sky low, sun height, sun x, mountain size, forest, blooms, path
+const P=[
+ [[92,135,170],[246,205,160],.25,.72,1,.15,.35,0,0],
+ [[86,140,190],[215,230,232],.14,.3,1.5,.1,.15,0,0],
+ [[110,165,200],[250,232,190],.17,.65,.8,.1,1,0,0],
+ [[78,112,110],[205,215,170],.2,.5,.6,1,.3,1,0],
+ [[96,86,138],[255,164,100],.37,.5,1,.2,.5,0,.3],
+ [[18,26,60],[150,98,120],.45,.5,1.1,.2,.6,0,1]];
+let cur=JSON.parse(JSON.stringify(P[0])),to=P[0];
+const rgb=(a,o=1)=>`rgba(${a[0]|0},${a[1]|0},${a[2]|0},${o})`,mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+const rnd=i=>{const x=Math.sin(i*91.7)*43758.5;return x-Math.floor(x)};
+function n1(u,s){const i=Math.floor(u),f=u-i;return rnd(i+s*31)*(1-f)+rnd(i+1+s*31)*f}
+function ridge(x,s){const u=x/W*5+s*7;return n1(u,s)+.2*n1(u*3,s+4)+.07*n1(u*11,s+8)-.1}
+function shape(pts,fill){g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.closePath();g.fillStyle=fill;g.fill()}
+function glow(x,y,r,col,o){const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,rgb(col,o));q.addColorStop(1,rgb(col,0));g.fillStyle=q;g.fillRect(x-r,y-r,r*2,r*2)}
+function mountains(hz,m,flip){
+ [[.26,1,.62],[.18,2,.36],[.09,3,.1]].forEach(([h,s,haze],n)=>{
+  const pts=[[0,hz]];for(let x=0;x<=W+5;x+=5){const y=ridge(x,s)*h*H*m;pts.push([x,hz+(flip?y*.7:-y)])}pts.push([W,hz]);
+  const base=mix([[72,88,112],[58,80,90],[38,62,52]][n],cur[1],haze);
+  const q=g.createLinearGradient(0,hz-h*H*m,0,hz);q.addColorStop(0,rgb(n?base:mix(base,[255,232,205],.75)));q.addColorStop(.45,rgb(base));q.addColorStop(1,rgb(mix(base,cur[1],.35)));
+  shape(pts,flip?rgb(base):q);
+  if(flip)return;
+  g.save();g.clip();const top=h*H*m;
+  if(n<2){const sn=hz-top*(n?.8:.66),cap=[[0,0],[W,0]];for(let x=W;x>=-12;x-=12)cap.push([x,sn+(rnd(x+n*7)-.35)*top*.22]);shape(cap,rgb(mix([246,248,255],cur[1],.12+n*.15),.95))}
+  for(let i=8;i<pts.length-9;i++){const [x,y]=pts[i];if(y>hz-top*.45||pts.slice(i-7,i+8).some(p=>p[1]<y))continue;
+   shape([[x,y],[x+top*.5,y+top*.42],[x+top*.22,y+top*.4],[x+top*.34,hz],[x+top*.04,y+top*.5]],rgb(mix([30,40,75],cur[1],haze),.42));
+   g.strokeStyle='rgba(255,215,140,.8)';g.lineWidth=2;g.beginPath();g.moveTo(x-top*.3,y+top*.3);g.lineTo(x,y);g.lineTo(x-top*.04,y+top*.3);g.lineTo(x+top*.05,y+top*.55);g.stroke()}
+  const mist=g.createLinearGradient(0,hz-top*.3,0,hz);mist.addColorStop(0,rgb(cur[1],0));mist.addColorStop(1,rgb(cur[1],.6));g.fillStyle=mist;g.fillRect(0,hz-top*.3,W,top*.3);g.restore();
+ });
+}
+function pine(x,y,h,col){const w=Math.sin(t*.8+x*.05)*h*.02,s=Math.round(x)%97;
+ shape([[x-h*.035,y],[x-h*.008,y-h*.8],[x+h*.008,y-h*.8],[x+h*.035,y]],'#3a2719');
+ const n=h>60?11:7;
+ for(let k=0;k<n;k++){const u=k/n,b=y-h*(.12+u*.76),r=h*(.27*(1-u)+.045),top=b-h*(.2-u*.07),sw=w*u*2,j=m=>(rnd(s+k*7+m)-.5)*r*.22;
+  const tier=[[x+sw,top],[x+r*.45,b-h*.055],[x+r*.3,b-h*.045],[x+r+j(1),b+j(2)*.6],[x+r*.55,b-h*.025],[x+r*.38,b+h*.018+j(3)*.4],[x+r*.12,b-h*.02],[x-r*.12,b+h*.02+j(4)*.4],[x-r*.4,b-h*.022],[x-r*.62,b+h*.012],[x-r+j(5),b+j(6)*.6],[x-r*.3,b-h*.047],[x-r*.45,b-h*.055]];
+  shape(tier,col);
+  // shade on one side, sunlight on the other
+  shape([[x+sw,top],[x-r*.45,b-h*.055],[x-r+j(5),b+j(6)*.6],[x-r*.3,b-h*.02],[x,b-h*.03]],'rgba(4,16,14,.28)');
+  g.strokeStyle='rgba(255,205,130,.32)';g.lineWidth=Math.max(.6,h*.006);g.beginPath();g.moveTo(x+sw+1,top+2);g.lineTo(x+r*.45,b-h*.055);g.lineTo(x+r+j(1),b+j(2)*.6);g.stroke()}}
+let flowers=[],birds=[],boat={x:0,y:0},deer=null,lan=null,bottle=null,flies=[],heartT=-99;
+const first=['I like you, though I cannot say why right','You walk into my thoughts like morning light','I see your smile and something turns out bright','I count the stars and lose my place at night','You are the calm I find in evening light','My heart goes quiet when you are in sight','I tried to hide it, tried with all my might','Like lanterns drawn across the lake at night','Your eyes hold more than any sky in flight','I never planned to fall, not quite'],
+ second=['but something in your beauty holds me tight.','and every ordinary thing feels right.','you pull me close like tides in soft moonlight.','I think of you until the sky turns white.','and even cloudy days are warm and bright.','I want to stay a while, if that’s alright.','you are my favourite, quiet, sweet delight.','the world looks gentler when you are in sight.','so here I am, a little shy tonight.','I hope you keep this close to you tonight.'];
+let bag=[];function poem(){if(!bag.length)bag=[...Array(100).keys()].sort(()=>Math.random()-.5);const k=bag.pop();return first[k/10|0]+',\n'+second[k%10]}
+function draw(){
+ const [top,low,sy,sx,m,forest,bloom,path,night]=cur,hz=H*.44,sunX=sx*W,sunY=sy*H;
+ let q=g.createLinearGradient(0,0,0,hz);q.addColorStop(0,rgb(top));q.addColorStop(1,rgb(low));g.fillStyle=q;g.fillRect(0,0,W,hz);
+ glow(sunX,sunY,H*.28,[255,214,140],.75);g.fillStyle='#fff0c4';g.beginPath();g.arc(sunX,sunY,22,0,7);g.fill();
+ for(let i=0;i<5;i++){const x=(rnd(i)*W+t*(4+i))%(W+240)-120,y=H*(.06+rnd(i+9)*.17);for(let k=0;k<6;k++){g.save();g.translate(x+k*22-55,y+rnd(i*6+k)*12);g.scale(2,1);glow(0,0,14+rnd(k+i)*12,mix(low,[255,255,255],.6),.55);g.restore()}}
+ for(let i=0;i<90;i++){g.fillStyle=`rgba(255,250,230,${night*(.5+.5*Math.sin(t*1.5+i))})`;g.fillRect(rnd(i+500)*W,rnd(i+600)*hz*.75,i%9?1.5:2.5,i%9?1.5:2.5)}
+ mountains(hz,m);
+ q=g.createLinearGradient(0,hz-40,0,hz+8);q.addColorStop(0,rgb(low,0));q.addColorStop(1,rgb(low,.6));g.fillStyle=q;g.fillRect(0,hz-40,W,48);
+ q=g.createLinearGradient(0,hz,0,H);q.addColorStop(0,rgb(mix(low,[70,110,125],.35)));q.addColorStop(.6,rgb(mix(top,[20,50,65],.55)));g.fillStyle=q;g.fillRect(0,hz,W,H-hz);
+ g.globalAlpha=.28;mountains(hz,m,true);g.globalAlpha=1;
+ g.lineWidth=1.5;
+ for(let i=0;i<70;i++){const d=rnd(i+3),y=hz+4+d*d*H*.28,sun=i<30,x=sun?sunX+(rnd(i)-.5)*(30+d*90)+Math.sin(t*2+i)*6:(rnd(i)*W+Math.sin(t+i)*14);
+  g.strokeStyle=sun?rgb([255,224,160],.35+.3*Math.sin(t*3+i)):'rgba(235,245,245,.2)';g.beginPath();g.moveTo(x-8-d*14,y);g.lineTo(x+8+d*14,y);g.stroke()}
+ for(let i=0;i<26;i++){const x=i<13?rnd(i)*W*.24:W-rnd(i)*W*.24;pine(x,hz+3,18+rnd(i+5)*30,rgb(mix([28,55,45],low,.2)))}
+ // boat
+ const bx=W*.5+Math.sin(t*.12)*W*.28,by=H*.55+Math.sin(t*1.3)*2;boat={x:bx,y:by};
+ const path2=(d,f,s,w=1)=>{const p=new Path2D(d);if(f){g.fillStyle=f;g.fill(p)}if(s){g.strokeStyle=s;g.lineWidth=w;g.stroke(p)}};
+ const bs=Math.min(.95,W/420),hull='M-58 -12Q0 -2 64 -18Q54 8 30 16Q0 20 -32 15Q-52 8 -58 -12Z';
+ // wake and reflection
+ g.lineCap='round';for(let i=1;i<5;i++){g.strokeStyle=`rgba(240,248,245,${.35-i*.07})`;g.lineWidth=1.5;g.beginPath();g.ellipse(bx,by+15*bs+i*3,(48+i*14+Math.sin(t*2+i)*4)*bs,2+i,0,.15,3);g.stroke()}
+ g.save();g.translate(bx,by+27*bs);g.scale(bs,-bs*.6);g.globalAlpha=.3;path2(hull,'#2a160c');g.restore();g.globalAlpha=1;
+ g.save();g.translate(bx,by);g.scale(bs,bs);g.rotate(Math.sin(t*1.1)*.03);
+ // far rim and inside
+ path2('M-58 -12Q0 -26 64 -18Q0 -2 -58 -12Z','#4b2a17','#d9a86c',2);
+ path2('M-24 -16L-16 -7M16 -18L24 -8',null,'#b98355',4);
+ // hull with planks
+ q=g.createLinearGradient(0,-12,0,18);q.addColorStop(0,'#c08350');q.addColorStop(.5,'#8a522f');q.addColorStop(1,'#3b2012');path2(hull,q);
+ path2('M-55 -5Q0 6 59 -10M-49 3Q0 13 51 -1M-38 11Q0 18 39 9',null,'#3b201299',1.2);
+ path2('M-58 -12Q0 -2 64 -18',null,'#f2c98e',3);
+ path2('M-58 -12l-3 -8M64 -18l4 -9',null,'#6b3f23',3.5);
+ // oar
+ path2('M2 -10L34 20',null,'#d7a76d',3);path2('M31 16q12 6 12 14q-10 0 -16 -10z','#c79358');
+ // lantern
+ path2('M54 -17V-34',null,'#3b2012',2);glow(54,-36,20,[255,200,100],.8);path2('M50 -40h8v9h-8z','#ffe29a','#6b3f23',1.5);
+ g.restore();g.lineCap='butt';
+ {const k=((t+22)%32)/22;bottle=null;if(k<1){const x=-30+k*(W+60),y=H*.595+Math.sin(t*2)*2.5;bottle={x,y};glow(x,y,20,[255,240,190],.35+.25*Math.sin(t*3));
+  g.save();g.translate(x,y);g.rotate(-.3+Math.sin(t*1.6)*.15);
+  const glass=new Path2D('M-20 -5Q-20 -11 -12 -11L5 -11Q10 -11 13 -6L19 -4L22 -4L22 4L19 4L13 6Q10 11 5 11L-12 11Q-20 11 -20 5Z');
+  const gr=g.createLinearGradient(0,-11,0,11);gr.addColorStop(0,'rgba(215,255,240,.75)');gr.addColorStop(.5,'rgba(110,200,180,.45)');gr.addColorStop(1,'rgba(40,120,115,.8)');g.fillStyle=gr;g.fill(glass);
+  g.fillStyle='#fdf1cf';g.fillRect(-14,-6,20,12);g.fillStyle='#e3cc98';g.fillRect(-14,-6,3,12);g.fillStyle='#c4364f';g.fillRect(-6,-6,3,12);
+  g.strokeStyle='#e8fff8';g.lineWidth=1.2;g.stroke(glass);g.beginPath();g.moveTo(-15,-8);g.lineTo(4,-8);g.stroke();
+  g.fillStyle='#a9743f';g.fillRect(22,-3.5,6,7);g.fillStyle='#e8d3a4';g.fillRect(17,-5,3,10);g.restore();
+  g.strokeStyle='rgba(240,248,245,.4)';g.beginPath();g.ellipse(x,y+9,22,3,0,0,7);g.stroke()}}
+ birds=[0,1,2].map(i=>{const x=(t*(22+i*3)+i*45)%(W+200)-60,y=H*.19+i*16+Math.sin(t+i)*9,f=Math.sin(t*6+i)*6;g.strokeStyle='#2c2b33';g.lineWidth=2;g.beginPath();g.moveTo(x-11,y-f);g.quadraticCurveTo(x-4,y-4,x,y);g.quadraticCurveTo(x+4,y-4,x+11,y-f);g.stroke();return{x,y}});
+ // bank
+ const by0=H*.64,edge=x=>by0+Math.sin(x/W*5+1)*H*.025;
+ const pts=[[0,H]];for(let x=0;x<=W+10;x+=10)pts.push([x,edge(x)]);pts.push([W,H]);
+ q=g.createLinearGradient(0,by0,0,H);q.addColorStop(0,rgb(mix([104,128,62],low,.2)));q.addColorStop(1,'#26381f');shape(pts,q);
+ if(path>.02){g.globalAlpha=path;shape([[W*.49,by0],[W*.53,by0],[W*.8,H],[W*.2,H]],'#a98b62');g.globalAlpha=1}
+ for(let i=0;i<260;i++){const x=rnd(i+40)*W,d=rnd(i+80),y=edge(x)+d*d*(H-by0),h=7+d*20,w=Math.sin(t*1.4+x*.03)*4;
+  g.strokeStyle=['#5d7a35','#83994a','#a89a50','#3f5c2b'][i%4];g.lineWidth=1.4;g.beginPath();g.moveTo(x,y+4);g.quadraticCurveTo(x,y-h*.5,x+w,y-h);g.stroke()}
+ flowers=[];const n=Math.round(10+bloom*45);
+ for(let i=0;i<n;i++){const x=rnd(i+200)*W,y=edge(x)+8+rnd(i+300)*H*.1,w=Math.sin(t*1.4+x*.03)*4,fx=x+w,fy=y-16,r=3+rnd(i)*2.5;
+  g.strokeStyle='#4c6a30';g.beginPath();g.moveTo(x,y+4);g.quadraticCurveTo(x,y-8,fx,fy);g.stroke();
+  g.fillStyle=['#f4efe2','#e9a5b4','#b9a0d8','#f2c14e','#d9674f'][i%5];
+  for(let k=0;k<5;k++){g.beginPath();g.ellipse(fx+Math.cos(k*1.256)*r,fy+Math.sin(k*1.256)*r,r,r*.65,k*1.256,0,7);g.fill()}
+  g.fillStyle='#8a5a1e';g.beginPath();g.arc(fx,fy,r*.5,0,7);g.fill();flowers.push({x:fx,y:fy,i})}
+ for(let i=0;i<9;i++){const x=(i+.5)/9*W+(rnd(i+20)-.5)*24,y=edge(x)+22+rnd(i+30)*H*.07,w=Math.sin(t*1.4+x*.03)*3,fx=x+w,fy=y-24,col=[['#9e1b32','#d6334f','#f2778a'],['#c2456b','#ec7597','#ffc0d0']][i%2];
+  g.strokeStyle='#345a28';g.lineWidth=2;g.beginPath();g.moveTo(x,y+6);g.quadraticCurveTo(x-3,y-10,fx,fy);g.stroke();g.fillStyle='#46752f';[-1,1].forEach(s=>{g.beginPath();g.ellipse(x+s*6,y-6-s*3,7,3,s*-.5,0,7);g.fill()});
+  [[9,0],[6.5,1],[4,2]].forEach(([r,c])=>{g.fillStyle=col[c];for(let k=0;k<3;k++){const a=k*2.1+c;g.beginPath();g.arc(fx+Math.cos(a)*r*.32,fy+Math.sin(a)*r*.32,r*.75,0,7);g.fill()}});
+  g.strokeStyle=col[0];g.lineWidth=1.2;g.beginPath();g.arc(fx,fy,2.5,0,5);g.stroke();flowers.push({x:fx,y:fy})}
+ if(forest>.2){g.globalAlpha=Math.min(1,forest*1.2);for(let i=0;i<10;i++){const left=i%2,x=left?rnd(i+7)*W*.22:W-rnd(i+7)*W*.22;pine(x,H*(.66+rnd(i)*.2),H*(.25+rnd(i+2)*.25),['#1d3527','#2a4632','#16291f'][i%3])}g.globalAlpha=1}
+ glow(sunX,hz,W*.8,[255,190,120],.12+.04*Math.sin(t*.4));
+ deer=null;if(forest>.4){const x=W*.68,y=H*.67,up=Math.sin(t*.5)>-.3?0:14;deer={x,y:y-30};g.save();g.translate(x,y);g.globalAlpha=Math.min(1,(forest-.4)*2);g.lineCap='round';
+  g.strokeStyle='#5a3a24';g.lineWidth=4;g.beginPath();[-18,-10,10,18].forEach(a=>{g.moveTo(a,-22);g.lineTo(a,0)});g.stroke();
+  g.fillStyle='#8c5c36';g.beginPath();g.ellipse(0,-28,26,13,0,0,7);g.fill();g.lineWidth=10;g.strokeStyle='#8c5c36';g.beginPath();g.moveTo(-18,-30);g.lineTo(-30,-50+up*2);g.stroke();
+  g.beginPath();g.ellipse(-35,-53+up*2,11,7,-.3,0,7);g.fill();g.beginPath();g.ellipse(-27,-61+up*2,3,8,.6,0,7);g.fill();
+  g.strokeStyle='#d9b98c';g.lineWidth=2;g.beginPath();g.moveTo(-32,-58+up*2);g.lineTo(-36,-76+up*2);g.lineTo(-44,-82+up*2);g.moveTo(-35,-70+up*2);g.lineTo(-27,-80+up*2);g.stroke();
+  g.fillStyle='#211';g.beginPath();g.arc(-38,-55+up*2,1.8,0,7);g.fill();g.fillStyle='#f0e2c8';g.beginPath();g.arc(26,-31,5,0,7);g.fill();g.restore();g.lineCap='butt'}
+ const petals=Math.max(0,(bloom-.6)*2.5);for(let i=0;i<24&&petals;i++){const x=(rnd(i+700)*W+t*(14+rnd(i)*18))%(W+20)-10,y=(rnd(i+800)*H+t*(16+rnd(i+1)*14))%(H*.72);g.fillStyle=`rgba(248,190,200,${petals*.9})`;g.beginPath();g.ellipse(x+Math.sin(t+i)*12,y,5,3,t+i,0,7);g.fill()}
+ g.fillStyle=`rgba(10,16,48,${night*.3})`;g.fillRect(0,0,W,H);
+ flies=[];const dt=t-heartT,hk=Math.max(0,Math.min(1,dt/2.5,(12-dt)/2));
+ for(let i=0;i<30&&night>.02;i++){let x=rnd(i+900)*W+Math.sin(t*.6+i)*22,y=H*(.5+rnd(i+950)*.26)+Math.cos(t*.8+i*2)*14;
+  const a=i/30*Math.PI*2,u=Math.min(W,440)*.018;x+=(W/2+16*Math.sin(a)**3*u-x)*hk;y+=(H*.24-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*u-y)*hk;
+  const o=Math.min(1,night*1.5)*(.7+.3*Math.sin(t*2+i*1.7));flies.push({x,y});glow(x,y,12,[220,255,130],o*.8);g.fillStyle=`rgba(255,255,200,${o})`;g.fillRect(x-1.5,y-1.5,3,3)}
+ if(lan!==null){const k=Math.min(1,(t-lan)/18),x=W*.2+(sunX-W*.2)*k+Math.sin(t)*4,y=H*.68+(hz+8-H*.68)*k,z=1-k*.6;glow(x,y-8*z,46*z,[255,180,90],.8);g.fillStyle='#ffd58a';g.fillRect(x-9*z,y-20*z,18*z,22*z);g.fillStyle='#6b3f23';g.fillRect(x-12*z,y+2*z,24*z,4*z);g.fillRect(x-10*z,y-23*z,20*z,3*z)}
+}
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;let last=0;
+function loop(ms){const d=Math.min((ms-last)/1000,.05)||0;last=ms;if(!still)t+=d;const k=still?1:1-Math.pow(.2,d);
+ cur=cur.map((v,i)=>Array.isArray(v)?mix(v,to[i],k):v+(to[i]-v)*k);draw();requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+let nt;function note(s,ms=4200){noteEl.style.whiteSpace='pre-line';noteEl.textContent=s;noteEl.style.opacity=1;clearTimeout(nt);nt=setTimeout(()=>noteEl.style.opacity=0,ms)}
+const sweet=['Your hair is beautiful, soft like silk.','Your eyes could keep me looking longer than the night sky.','Your smile does what sunlight does to those mountains.','You make ordinary days feel lighter.','I like the way you are, just you.'];
+let fi=0;
+c.addEventListener('pointerdown',e=>{const near=(p,r)=>Math.hypot(p.x-e.clientX,p.y-e.clientY)<r;
+ if(bottle&&near(bottle,34))note('A letter in a bottle: “If this found you, then luck is on my side. I hope you smile today, and I hope I get to see it.”',9000);
+ else if(deer&&near(deer,48))note('Even the deer stopped to listen. I told him about you.');
+ else if(birds.some(b=>near(b,34)))note('Even the birds know I get shy around you.');
+ else if(near(boat,50))note('There’s a spare seat in this boat. I’d like it to be yours.');
+ else if(flies.some(f=>near(f,22))){heartT=still?t-3:t}
+ else if(flowers.some(f=>near(f,20)))note(poem(),8000);
+ else if(near({x:cur[3]*W,y:cur[2]*H},40))note('Warm, bright, hard not to notice. Reminds me of someone.')});
+const scenes=[
+ ['Hey, take a moment. There’s something I wanted to show you.','Start walking'],
+ ['<small>The viewpoint</small>From up here everything looks small. Somehow you still cross my mind.','Go down to the meadow'],
+ ['<small>The meadow</small>These reminded me of you. Touch a flower and see why.','Take the forest path'],
+ ['<small>The forest path</small>I almost turned back here. Saying things is not my strongest talent.','Keep going'],
+ ['<small>The sunset</small>Honestly? I practised this a lot. It still sounds nervous. So if I’m a bit awkward around you, now you have a clue.','One last place'],
+ ['I’ve wanted to tell you something for a little while. I think you’re genuinely special, and somewhere along the way, I started liking you. I wasn’t sure how to say it, so I made this little place instead.','']];
+const answers=[['I like you too','That’s the best thing this place has heard. Come and tell me.'],['I need some time','Of course. Take as long as you like. Nothing has to change today.'],['Let’s stay friends','Thank you for being honest. I’m still glad I know you.']];
+function html(s){card.classList.add('hide');setTimeout(()=>{card.innerHTML=s;card.scrollTop=0;card.classList.remove('hide')},600)}
+function go(i){to=P[i];lan=null;noteEl.style.opacity=0;const [text,btn]=scenes[i];
+ html(`<p>${text}</p>`+(i<5?`<button data-go="${i+1}">${btn}</button>`:answers.map((a,k)=>`<button class="${k?'alt':''}" data-ans="${k}">${a[0]}</button>`).join('')+'<small>Any answer is okay. Made by Romer</small>'));
+}
+card.onclick=e=>{const a=e.target.closest('a[data-copy]');if(a&&navigator.clipboard)navigator.clipboard.writeText(a.dataset.copy).then(()=>note('Copied. Paste it in the chat.'),()=>{});
+ const b=e.target.closest('button');if(!b||card.classList.contains('hide'))return;
+ if(b.dataset.ans){lan=still?t-18:t;html(`<p>${answers[b.dataset.ans][1]}</p><p style="user-select:text"><small>To tell Romer, tap below, then tap Message and paste or type: “My answer: ${answers[b.dataset.ans][0]}”</small></p><a href="https://www.instagram.com/romer001x/" target="_blank" rel="noopener" data-copy="My answer: ${answers[b.dataset.ans][0]}" style="display:inline-block;background:#6b4a32;color:#fff8ea;border-radius:4px;padding:8px 18px;text-decoration:none">Send Romer my answer</a><br><button class="alt" data-go="0">Walk through again</button>`)}else go(+b.dataset.go)};
+go(0);
+let ac,master,on=false;const snd=document.getElementById('snd');
+function audio(){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=0;
+ const comp=ac.createDynamicsCompressor();master.connect(comp);comp.connect(ac.destination);
+ // soft hall reverb
+ const rev=ac.createConvolver(),ir=ac.createBuffer(2,ac.sampleRate*3,ac.sampleRate);for(let ch=0;ch<2;ch++){const a=ir.getChannelData(ch);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.pow(1-i/a.length,3)}rev.buffer=ir;const wet=ac.createGain();wet.gain.value=.45;rev.connect(wet);wet.connect(master);
+ const out=(node,pan=0)=>{let n=node;if(ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=pan;node.connect(p);n=p}n.connect(master);n.connect(rev)};
+ // wind and water
+ const buf=ac.createBuffer(1,ac.sampleRate*4,ac.sampleRate),d=buf.getChannelData(0);let z=0;for(let i=0;i<d.length;i++){z=(z+.02*(Math.random()*2-1))/1.02;d[i]=z*3.5}
+ [[300,.09,.07,-.4],[900,.035,.33,.4]].forEach(([f,v,speed,pan])=>{const s=ac.createBufferSource(),fl=ac.createBiquadFilter(),a=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain();s.buffer=buf;s.loop=true;fl.type='lowpass';fl.frequency.value=f;a.gain.value=v;l.frequency.value=speed;lg.gain.value=v*.7;l.connect(lg);lg.connect(a.gain);s.connect(fl);fl.connect(a);out(a,pan);s.start(0,Math.random()*3);l.start()});
+ const tone=(f,to,len,v,when,att,type='sine',pan=0)=>{const o=ac.createOscillator(),a=ac.createGain(),n=ac.currentTime+when;o.type=type;o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(to,n+len);a.gain.setValueAtTime(.0001,n);a.gain.linearRampToValueAtTime(v,n+att);a.gain.exponentialRampToValueAtTime(.0001,n+len);o.connect(a);out(a,pan);o.start(n);o.stop(n+len)};
+ const midi=m=>440*Math.pow(2,(m-69)/12);
+ const chords=[[48,55,64,71],[45,52,60,67],[41,48,57,64],[43,50,59,64]];
+ const tune=[[76,0,79,0,83,81,79,0],[76,0,72,74,76,0,0,0],[72,0,76,0,81,79,76,0],[74,0,71,0,74,76,0,0]];
+ let i=0;const step=()=>{if(!on||document.hidden)return;const bar=(i>>3)%4,beat=i%8;
+  if(!beat)chords[bar].forEach((m,k)=>tone(midi(m),midi(m),5.2,.022,k*.09,1.4,'triangle',(k-1.5)*.3));
+  const m=tune[bar][beat];if(m){const f=midi(m),h=Math.random()*.04;tone(f,f,2.6,.06,h,.015);tone(f*2,f*2,1.2,.012,h,.01);tone(f*3,f*3,.5,.004,h,.01)}
+  if(Math.random()<.09){const b=2200+Math.random()*1200,p=Math.random()*1.6-.8;for(let k=0;k<2+Math.random()*3;k++)tone(b,b*(1.15+Math.random()*.25),.09,.014,k*.13,.02,'sine',p)}
+  i++};
+ setInterval(step,550);
+}
+snd.onclick=()=>{if(!ac)audio();on=!on;ac.resume();const n=ac.currentTime;master.gain.cancelScheduledValues(n);master.gain.setValueAtTime(master.gain.value,n);master.gain.linearRampToValueAtTime(on?1:0,n+(on?2:.3));snd.textContent='Sound: '+(on?'on':'off');snd.setAttribute('aria-pressed',on)};
+</script>
+</body>
+</html>
